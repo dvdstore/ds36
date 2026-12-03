@@ -1,0 +1,253 @@
+DVD STORE 3.5 - DRIVER ENHANCEMENTS RELEASE NOTES
+=================================================
+Date: 2026-11-27
+Applies to: SQL Server, MySQL, Oracle and PostgreSQL drivers built from
+drivers/ds35xdriver.cs + drivers/DriverHost.cs (.NET 10).
+Integration-tested so far: SQL Server 2025 only (DS3, 1GB, 1 store).
+The other three drivers build from the same shared source but were not
+run against a database.
+
+NOTE: Existing precompiled binaries are unchanged. You must build or publish
+the new source to get these features (see "Building" below).
+
+
+SUMMARY OF NEW FEATURES
+-----------------------
+1. --test               Full-workload readiness test
+2. --dvdstoreMAXusers   Find the maximum number of users that keeps response
+                        time under a threshold
+3. --GUI                Native desktop window with live charts
+4. --events_file        Structured JSON Lines output (samples + final result)
+5. --stop_file          Graceful cancellation by file (used by the GUI)
+6. Fixes                Unreachable-host reporting, build script improvements
+
+Running the driver with no parameters now lists all of these options, with
+a description and default value, below the original parameter table.
+
+
+1. TEST MODE  (--test)
+----------------------
+What it does:
+  For every target and store, runs two complete shopping iterations: first a
+  returning customer, then a unique new customer. It exercises category,
+  actor and title product searches, both review searches, all three review
+  retrievals, review and helpfulness writes, membership on the new customer,
+  and purchases. It validates that write IDs are positive and that purchases
+  were not rolled back. Review IDs created during the test feed the
+  helpfulness writes.
+
+Use it to confirm a database, schema and driver are working before starting
+a long benchmark run.
+
+Usage:
+  ds35sqlserverdriver.exe --test --target=<host> --db_size=<size> --n_stores=<n>
+
+Example:
+  ds35sqlserverdriver.exe --test --target=192.168.48.128 --db_size=1GB --n_stores=1
+
+Things to know:
+  - Passes only if all target/store workers finish both iterations and every
+    required operation was covered. A provider error, missing customer,
+    invalid write result, incomplete coverage or timeout fails the test.
+  - Overall time limit is --test_timeout (default 120 seconds).
+  - Test writes ARE kept in the database (new customers, reviews, orders).
+    Use a test or scratch database.
+  - Not compatible with ds2_mode=Y, and cannot be combined with
+    --dvdstoreMAXusers.
+  - It is a bounded readiness check, not an exhaustive validation of all data
+    or stored procedure branches.
+
+
+2. MAXIMUM USERS MODE  (--dvdstoreMAXusers)
+-------------------------------------------
+What it does:
+  Warms up an initial set of users, then keeps adding users at a steady rate
+  until the average complete shopping-iteration response time over a rolling
+  window exceeds a threshold. It reports the highest user count that passed.
+
+Options (defaults):
+  initial_users    8     Total starting users across all targets
+  growth_rate      1     New users added per minute (max 600)
+  threshold_ms     150   Average iteration response limit, in milliseconds
+  window_seconds   180   Rolling measurement window, in seconds
+  max_users        100   Total user ceiling
+  max_duration     60    Overall limit in minutes, including connection
+                         startup and warmup
+
+Usage:
+  ds35sqlserverdriver.exe --dvdstoreMAXusers --target=<host> --db_size=<size>
+      --n_stores=<n> --warmup_time=<min> [options above]
+
+Example (start at 16 users, add 2/minute, 200 ms limit, 3 minute warmup):
+  ds35sqlserverdriver.exe --dvdstoreMAXusers --target=192.168.48.128
+      --db_size=1GB --n_stores=1 --warmup_time=3 --initial_users=16
+      --growth_rate=2 --threshold_ms=200
+
+How it works:
+  - Evaluation starts only after a full post-warmup window, then about once
+    per second. The first average above the threshold ends the run.
+  - Response times are summed across all users and every completed iteration
+    counts equally. Think time is excluded.
+  - Threshold checks pause while a newly added user is connecting. A
+    connection failure or timeout fails the run.
+  - If the user ceiling is reached, it is held for one full window before the
+    limit is reported.
+  - A window with no completed iterations cannot pass. A single user that
+    completes nothing for a full window fails the run.
+  - n_threads does NOT set the user count in this mode (use initial_users and
+    max_users). Users are spread across targets and stores.
+  - The result reports ObservedMaxUsers, FirstFailingUsers, the window
+    average, and the range of active users in the window. ObservedMaxUsers = 0
+    means no passing full window was established.
+  - Results are observed passing counts during continuous growth, not proof of
+    sustained capacity at one fixed concurrency. To confirm, re-run in
+    fixed-user mode at the reported count.
+  - With the defaults and a 3 minute warmup, the 60 minute limit normally
+    arrives before growth from 8 to 100 users. Raise max_duration or
+    growth_rate, or lower max_users, as needed.
+  - Cannot be combined with --test.
+
+
+3. DESKTOP GUI  (--GUI)
+-----------------------
+What it does:
+  Opens a native desktop window (Avalonia) for configuring and running the
+  benchmark with live monitoring.
+
+Features:
+  - Configuration form and mode selection (fixed users, test, MAX users)
+  - Start / Stop buttons; each run uses a fresh child driver process
+  - Live charts: response time, users and throughput. Scroll to zoom, hover to
+    inspect values, double-click to reset.
+  - Operation counts and averages, detailed results, and driver log
+  - Save / Load configuration (JSON); Export samples and results (JSON Lines)
+  - Extra workload arguments: one --name=value per line
+  - Closing the window mid-run requests a graceful stop first
+  - Window size is limited to the usable screen area when it opens
+
+Usage (from a driver; the GUI launches with the other arguments pre-filled):
+  ds35sqlserverdriver.exe --GUI --target=192.168.48.128 --db_size=1GB
+      --n_stores=1 --warmup_time=0 --run_time=1 --n_threads=4
+
+You can also run dvdstore-gui.exe from the desktop folder and enter the path
+of a published driver. Prefer an .exe. Selecting a .dll needs a .NET 10 runtime
+available as "dotnet" on PATH (set DVDSTORE_DOTNET to use another executable).
+
+Keep the published folders (sqlserver, mysql, oracle, postgresql, desktop)
+together, because the driver finds the GUI in the sibling "desktop" folder.
+
+
+4. STRUCTURED RESULTS  (--events_file=<path>)
+---------------------------------------------
+What it does:
+  Writes one JSON object per line with fields "type" ("sample" or "result")
+  and "value". Works in fixed-user runs too. The final result is also printed
+  to the console.
+
+  Samples: active/requested users, phase, completed iterations, rolling
+  response time, cumulative throughput, per-operation counts and total
+  milliseconds.
+  Results: stop reason, failure text, elapsed time, configuration, operation
+  statistics per target/store, and observed capacity (MAX mode).
+  Rolling latency excludes warmup. Operation totals and throughput cover the
+  whole session including warmup.
+
+Example:
+  ds35sqlserverdriver.exe --target=192.168.48.128 --db_size=1GB --n_stores=1
+      --n_threads=4 --run_time=1 --events_file=C:\temp\run1.jsonl
+
+Use "--events_file=path" with an equals sign, not a space.
+Note: giving events_file to a fixed-user run switches it to the shared
+controller instead of the original console loop. The workload mix is unchanged.
+
+
+5. GRACEFUL STOP  (--stop_file=<path>)
+--------------------------------------
+Requests cancellation when the named file appears. Intended for automation and
+used internally by the GUI. Ctrl+C does the same thing from the console.
+Workers get up to 10 seconds to drain, then the process exits. A database
+operation in flight may already have committed. Cancellation does not roll
+back earlier workload writes.
+
+
+EXIT CODES
+----------
+  0    Test passed, or threshold/configured limit reached normally
+  1    Workload, test or shutdown failure
+  2    Invalid configuration or startup error
+  130  Cancelled (Ctrl+C, Stop button, stop file)
+
+Result "reason" values include: user_limit, duration_limit, cancelled,
+workload_error. An unreachable database host now reports workload_error with
+the real connection message (previously shutdown_timeout).
+
+
+CONFIGURATION FILES AND ARGUMENT ORDER
+--------------------------------------
+All new options also work as name=value lines in a --config_file (one per
+line, "#" for comments). Settings are evaluated left to right, so later
+command-line arguments override earlier config entries.
+Extra options (other than --test, --GUI, --dvdstoreMAXusers) are rejected on a
+plain fixed-user run unless --events_file is given.
+
+
+BUILDING
+--------
+Requires the .NET 10 SDK. From the repository root:
+  ./build.ps1                          (publishes to the temp dir "dvdstore-publish")
+  ./build.ps1 -OutputDirectory C:\path (choose output; keep it outside Box/cloud sync)
+  ./build.ps1 -Dotnet <path\to\dotnet.exe>   (use a specific SDK)
+  ./build.ps1 -Runtime win-x64         (self-contained; also linux-x64)
+build.ps1 falls back to the repo-local SDK in ..\.tools\dotnet when the
+system dotnet has no SDK. It runs the unit tests (32 assertions) and desktop
+smoke tests before publishing. The per-child test timeout is now 60 seconds.
+A full build takes about 3 minutes.
+
+
+SINGLE-FILE EXECUTABLES (EASY TO COPY TO ANOTHER SYSTEM)
+--------------------------------------------------------
+Single-file executables are NOT included in the repository. Each one is a
+self-contained .exe (about 40 MB) with the .NET runtime and every dependency
+packed inside, so it can be copied to another machine and run with no .NET
+install. To build them:
+
+  ./build.ps1 -SingleFile -OutputDirectory C:\dvdstore-singlefile
+
+Options:
+  -SingleFile          Self-contained, single-file publish (default win-x64)
+  -Runtime linux-x64   Target another platform (build on that platform; for
+                       example: ./build.ps1 -SingleFile -Runtime linux-x64)
+  -SkipTests           Skip the unit/desktop test gate if it already passed
+  -Dotnet <path>       Use a specific .NET 10 SDK
+
+The output has one folder per component: sqlserver, mysql, oracle, postgresql
+and desktop, each containing a single executable.
+  - Console use: copy just the driver .exe and run it.
+  - With --GUI: copy the driver's folder and the "desktop" folder together,
+    keeping them side by side (the driver looks for ..\desktop\dvdstore-gui.exe),
+    or put dvdstore-gui.exe in the same folder as the driver.
+  - The first launch unpacks native libraries to a temp folder, so it is a
+    little slower. Antivirus may need to allow a new large executable.
+  - Building needs internet access the first time to download the runtime pack.
+  - Tested: the SQL Server single-file driver ran --test successfully when
+    copied alone to an empty folder, and --GUI launched the single-file GUI.
+    The other drivers build the same way but have not been run.
+
+
+KNOWN ISSUES AND NOTES
+----------------------
+  - Performance: in one-minute fixed-user runs on the SQL Server test VM (4
+    users, same database), the new .NET 10 driver measured about 235-250
+    orders/min versus 275-465 for the old precompiled exe. Run-to-run
+    variance on that VM is large, and Encrypt=False made no difference. The
+    cause (Microsoft.Data.SqlClient vs System.Data.SqlClient, runtime, or VM
+    noise) is not isolated. Repeat comparisons on a quiet server before
+    drawing conclusions, and compare new-driver results only with other
+    new-driver results.
+  - Only SQL Server has been run against a live database. Test MySQL, Oracle
+    and PostgreSQL on your own systems. Linux GUI and provider integration
+    should be exercised on a Linux host.
+  - Vector search (use_vectors) remains experimental; --test covers the
+    standard non-vector workload.
+  - Test and MAX runs write rows into the target database.
+  - Use --events_file=path (with "="), not --events_file path.

@@ -133,7 +133,7 @@ namespace ds2xdriver
     public static double rt_reviewbrowse_overall = 0.0, rt_newreview_overall = 0.0, rt_newhelpfulness_overall = 0.0,
         rt_newmember_overall = 0.0;
     public static double[] rt_tot_lastn = new double[GlobalConstants.LAST_N];
-    public static bool Start = false , End = false;
+    public static volatile bool Start = false , End = false;
     public static int max_customer , max_product , prod_array_size, max_review;
     public static int[] prod_array = new int[n_target_servers];
     public static string virt_dir = "ds3" , page_type = "php";
@@ -203,10 +203,10 @@ namespace ds2xdriver
     //-------------------------------------------------------------------------------------------------
     //    
     [STAThread]
-    static void Main ( string[] args )
+    static int Main ( string[] args )
       {
-      Controller c = new Controller ( args );
-      c.do_work();
+      try { return DriverHost.Run(args); }
+      catch (Exception e) { Console.Error.WriteLine(e.Message); return 2; }
       }
 
     //
@@ -408,6 +408,7 @@ namespace ds2xdriver
     //    
     //-------------------------------------------------------------------------------------------------
     //   
+    public bool Ready { get; private set; }
     public Controller ( string[] argarray )
       {
       //Console.WriteLine("Controller constructor: " + argarray.Length + " args");
@@ -451,6 +452,11 @@ namespace ds2xdriver
         for ( i = 0 ; i < input_parm_names.Length ; i++ )
           {
           Console.WriteLine ( "{0,-20}{1,-52}{2}" , input_parm_names[i] , input_parm_desc[i] , input_parm_values[i] );
+          }
+        Console.WriteLine ( "\nAdditional modes and options (--name or --name=value):\n" );
+        foreach ( var opt in DriverHost.HelpOptions )
+          {
+          Console.WriteLine ( "{0,-20}{1,-52}{2}" , opt.Name , opt.Description , opt.Default );
           }
         return;
         }
@@ -1009,6 +1015,7 @@ namespace ds2xdriver
         else prod_array[i++] = j;
         }
       prod_array_size = i;
+      Ready = true;
       //Console.WriteLine("{0} products in array", prod_array_size);
       
      } // end of Controller constructor
@@ -1877,7 +1884,7 @@ namespace ds2xdriver
         //Console.WriteLine(argstring[i]);
         if ( ( argstring[i].StartsWith ( "--" ) ) && ( argstring[i].IndexOf ( '=' ) > 2 ) )
           {
-          split = argstring[i].Substring ( 2 ).Split ( delimeter );
+          split = argstring[i].Substring ( 2 ).Split ( delimeter, 2 );
           if ( split[0] == "config_file" )
             {
             config_fname = split[1];
@@ -1889,7 +1896,7 @@ namespace ds2xdriver
                 //Console.WriteLine(parmline);            
                 if ( parmline.IndexOf ( '=' ) > 0 )
                   {
-                  split = parmline.Split ( delimeter );
+                  split = parmline.Split ( delimeter, 2 );
                   parm_idx = Array.IndexOf ( input_parm_names , split[0] );
                   if ( parm_idx > -1 )
                     {
@@ -1993,7 +2000,17 @@ namespace ds2xdriver
     //
     //-------------------------------------------------------------------------------------------------
     //
-    public void Emulate ( )
+    public void Emulate()
+      {
+      try { EmulateCore(); }
+      finally
+        {
+        try { ds2interfaces[Userid]?.ds2close(); }
+        catch (Exception e) { DriverHost.ProviderError(e); }
+        }
+      }
+    int testIterations;
+    void EmulateCore()
       {
       int i , customerid_out = 0 , neworderid_out = 0 , rows_returned = 0, reviewhelpfulnessid_out = 0, newreviewid_out = 0, failures;
       bool IsLogin , IsRollback, IsNewMember, IsNewReview, IsNewHelpfulness;
@@ -2028,10 +2045,10 @@ namespace ds2xdriver
         ++Controller.n_threads_running;
         }
 
-      ds2interfaces[Userid] = new ds2Interface(Userid, Controller.target_servers[target_server_id].ToString(), ((Userid % Controller.n_stores)+1));
+      ds2interfaces[Userid] = new ds2Interface(Userid, Controller.target_servers[target_server_id].ToString(), target_store);
 
       // Users randomly start connecting over a (#users/ramp_rate) sec period
-      Thread.Sleep ( Random.Shared.Next( ( int ) Math.Floor ( 1000.0 * Controller.n_threads / ( double ) Controller.ramp_rate ) ) );
+      if (!DriverHost.Enabled || DriverHost.FixedMode) Thread.Sleep ( Random.Shared.Next( ( int ) Math.Floor ( 1000.0 * Controller.n_threads / ( double ) Controller.ramp_rate ) ) );
 
       if ( !ds2interfaces[Userid].ds2connect ( ) )
         {
@@ -2050,10 +2067,12 @@ namespace ds2xdriver
       lock ( typeof ( User ) )  // Only allow one instance of User to access this code at a time
         {
         ++Controller.n_threads_connected;
+        DriverHost.Connected(Userid);
         }
 
       // Wait for all threads to connect
-      while ( !Controller.Start ) Thread.Sleep ( 100 );
+      while ( !Controller.Start && !Controller.End ) Thread.Sleep ( 100 );
+      if (Controller.End) return;
 
       // Thread emulation loop - execute until Controller signals END      
       do
@@ -2078,9 +2097,9 @@ namespace ds2xdriver
 
         // Login/New Customer Phase
 
-        double user_type = Random.Shared.NextDouble();
+        double user_type = DriverHost.IsTest ? (testIterations == 0 ? 1.0 : 0.0) : Random.Shared.NextDouble();
 
-        if ( user_type >= Controller.pct_newcustomers / 100.0 ) // If this is true we have a returning customer 
+        if ( DriverHost.IsTest ? testIterations == 0 : user_type >= Controller.pct_newcustomers / 100.0 ) // If this is true we have a returning customer
           {
           IsLogin = true;
           //Returning user with randomized username
@@ -2091,6 +2110,7 @@ namespace ds2xdriver
 
           // Modified by DJ 11/20/2016 to allow failures before dropping thread
           failures = 0;
+          DriverHost.Stage("ds2login");
           while ( !ds2interfaces[Userid].ds2login ( username_in , password_in , ref customerid_out , ref rows_returned ,
             ref title_out , ref actor_out , ref related_title_out , ref rt ) )
             {
@@ -2120,6 +2140,7 @@ namespace ds2xdriver
           //          Console.WriteLine("Thread {0}: title= {1} actor= {2} related_title= {3}", 
           //            Thread.CurrentThread.Name, title_out[i], actor_out[i], related_title_out[i]);
 
+          DriverHost.OperationCompleted("login", rt);
           rt_login = rt;
           rt_tot += rt;
           }  // end returning customer
@@ -2132,10 +2153,11 @@ namespace ds2xdriver
           do  // Try newcustomer until find a userid that doesn't exist
             {
             int i_user = Random.Shared.Next(1,Controller.max_customer+1);
-            username_in = "newuser" + i_user;
+            username_in = DriverHost.IsTest ? "test" + Guid.NewGuid().ToString("N")[..20] : "newuser" + i_user;
             password_in = "password";
 
             failures = 0;
+            DriverHost.Stage("ds2newcustomer");
             while ( !ds2interfaces[Userid].ds2newcustomer ( username_in , password_in , firstname_in , lastname_in ,
               address1_in , address2_in , city_in , state_in , zip_in , country_in , email_in , phone_in ,
               creditcardtype_in , creditcard_in , ccexpmon_in , ccexpyr_in , age_in , income_in , gender_in ,
@@ -2167,6 +2189,7 @@ namespace ds2xdriver
 //        Console.WriteLine("Thread {0}: New user {1} logged in, customerid = {2}, RT= {3,10:F3}",
 //           Thread.CurrentThread.Name, username_in, customerid_out, rt);
 
+          DriverHost.OperationCompleted("new_customer", rt);
           rt_newcust = rt;  // Just count last iteration if had to retry username
           rt_tot += rt;
 
@@ -2176,15 +2199,16 @@ namespace ds2xdriver
 
         // Begin New Member Phase
 
-        if ( ( user_type <= Controller.pct_newmember / 100.0 ) && (!Controller.ds2_mode)) // If this is true we have a customer that wants to join membership program
+        if ( (DriverHost.IsTest ? testIterations == 1 : user_type <= Controller.pct_newmember / 100.0) && (!Controller.ds2_mode)) // If this is true we have a customer that wants to join membership program
         {
             IsNewMember = true;
             do  // Try newmember until find a userid that doesn't exist
             {
-            customerid_in = Random.Shared.Next(1,Controller.max_customer+1);
+            customerid_in = DriverHost.IsTest ? customerid_out : Random.Shared.Next(1,Controller.max_customer+1);
             membershiplevel_in = Random.Shared.Next(1,4);
 
             failures = 0;
+            DriverHost.Stage("ds2newmember");
             while ( !ds2interfaces[Userid].ds2newmember ( customerid_in , membershiplevel_in , ref customerid_out , ref rt ) )
               {
               if (++failures < GlobalConstants.MAX_FAILURES)
@@ -2206,6 +2230,7 @@ namespace ds2xdriver
 //        Console.WriteLine("Thread {0}: New user {1} logged in, customerid = {2}, RT= {3,10:F3}", 
 //           Thread.CurrentThread.Name, username_in, customerid_out, rt);  
 
+          DriverHost.OperationCompleted("membership", rt);
           rt_newmember = rt;  // Just count last iteration if had to retry username
           rt_tot += rt;
 
@@ -2224,11 +2249,11 @@ namespace ds2xdriver
         string browse_criteria = "";
         int batch_size_in;
 
-        int n_browse = Random.Shared.Next(1, 2 * Controller.n_searches);   // Perform average of n_searches searches
+        int n_browse = DriverHost.IsTest ? 3 : Random.Shared.Next(1, 2 * Controller.n_searches);   // Perform average of n_searches searches
         for ( int ib = 0 ; ib < n_browse ; ib++ )
           {
           batch_size_in = Random.Shared.Next(1, 2 * Controller.search_batch_size); // request avg of search_batch_size lines
-          int search_type = Random.Shared.Next(3 + Controller.n_vectors); // randomly select search type
+          int search_type = DriverHost.IsTest ? ib % 3 : Random.Shared.Next(3 + Controller.n_vectors); // randomly select search type
 
           browse_actor_in = "";
           browse_title_in = "";
@@ -2261,6 +2286,7 @@ namespace ds2xdriver
             }
 
           failures = 0;
+            DriverHost.Stage("ds2browse");
             while ( !ds2interfaces[Userid].ds2browse ( browse_type_in , browse_category_in , browse_actor_in ,
             browse_title_in , batch_size_in , Controller.search_depth , customerid_out , ref rows_returned , ref prod_id_out , ref title_out ,
             ref actor_out , ref price_out , ref special_out , ref common_prod_id_out , ref rt ) )
@@ -2286,6 +2312,7 @@ namespace ds2xdriver
 //            Thread.CurrentThread.Name, prod_id_out[i], title_out[i], actor_out[i],
 //            price_out[i], special_out[i], common_prod_id_out[i]);
 
+          DriverHost.OperationCompleted("browse_" + browse_type_in, rt);
           rt_browse += rt;
           }  // End of for ib=0 to n_browse
 
@@ -2308,11 +2335,11 @@ namespace ds2xdriver
             string[] actornames_in, titlenames_in;
             // int batch_size_in;
 
-            n_reviewbrowse = Random.Shared.Next(1,2 * Controller.n_reviews);   // Perform average of n_reviews searches
+            n_reviewbrowse = DriverHost.IsTest ? 2 : Random.Shared.Next(1,2 * Controller.n_reviews);   // Perform average of n_reviews searches
             for (int ib = 0; ib < n_reviewbrowse; ib++)
             {
                 batch_size_in = Random.Shared.Next(1,2 * Controller.search_batch_size); // request avg of search_batch_size lines
-                int search_type = Random.Shared.Next(2); // randomly select search type
+                int search_type = DriverHost.IsTest ? ib % 2 : Random.Shared.Next(2); // randomly select search type
                 switch (search_type)
                 {
                     case 0:  // Get Reviews by Actor 
@@ -2335,6 +2362,7 @@ namespace ds2xdriver
                         break;
                 }
                 failures = 0;
+                DriverHost.Stage("ds2browsereview");
                 while (!ds2interfaces[Userid].ds2browsereview(get_review_type_in, get_review_category_in, get_review_actor_in,
                   get_review_title_in, batch_size_in, Controller.search_depth, customerid_out, ref rows_returned, ref prod_id_out, ref title_out,
                   ref actor_out, ref review_id_out, ref review_date_out, ref review_stars_out, ref review_customerid_out,
@@ -2352,7 +2380,7 @@ namespace ds2xdriver
                       return;
                     }          
                   }
-                rt_reviewbrowse += rt;
+                DriverHost.OperationCompleted("review_" + get_review_type_in, rt); rt_reviewbrowse += rt;
             }  // End of for ib=0 to n_browse
 
             rt_tot += rt_reviewbrowse;
@@ -2372,11 +2400,11 @@ namespace ds2xdriver
             //string get_review_criteria = "";
             // int batch_size_in;
 
-            n_getreviewbrowse = Random.Shared.Next(1,2 * Controller.n_reviews);   // Perform average of n_searches searches
+            n_getreviewbrowse = DriverHost.IsTest ? 3 : Random.Shared.Next(1,2 * Controller.n_reviews);   // Perform average of n_searches searches
             for (int ib = 0; ib < n_getreviewbrowse; ib++)
             {
                 batch_size_in = Random.Shared.Next(1,2 * Controller.search_batch_size); // request avg of search_batch_size lines
-                int search_type = Random.Shared.Next(3); // randomly select search type
+                int search_type = DriverHost.IsTest ? ib % 3 : Random.Shared.Next(3); // randomly select search type
                 switch (search_type)
                 {
                     case 0:  // Get Reviews with no order 
@@ -2394,6 +2422,7 @@ namespace ds2xdriver
                         break;
                 }
                 failures = 0;
+                DriverHost.Stage("ds2getreview");
                 while (!ds2interfaces[Userid].ds2getreview(get_review_type_in, get_review_prod_in, get_review_stars_in, customerid_out, batch_size_in, ref rows_returned, ref prod_id_out,
                    ref review_id_out, ref review_date_out, ref review_stars_out, ref review_customerid_out,
                    ref review_summary_out, ref review_text_out, ref review_helpfulness_sum_out, ref rt))
@@ -2410,7 +2439,7 @@ namespace ds2xdriver
                        return;
                      }
                    }
-                rt_reviewbrowse += rt;
+                DriverHost.OperationCompleted("review_" + get_review_type_in, rt); rt_reviewbrowse += rt;
             }  // End of for ib=0 to n_browse
 
             rt_tot += rt_reviewbrowse;
@@ -2428,6 +2457,7 @@ namespace ds2xdriver
                 new_review_prod_id_in = Random.Shared.Next(1,Controller.max_product);
 
                 failures = 0;
+                DriverHost.Stage("ds2newreview");
                 while (!ds2interfaces[Userid].ds2newreview(new_review_prod_id_in, new_review_stars_in, customerid_out,
                   new_review_summary_in, new_review_text_in, ref newreviewid_out, ref rt))
                 {
@@ -2444,6 +2474,8 @@ namespace ds2xdriver
                     }
                 }
 
+                if (DriverHost.IsTest && newreviewid_out <= 0) throw new InvalidOperationException("New review returned no review ID.");
+                DriverHost.OperationCompleted("new_review", rt);
                 rt_newreview = rt;
                 rt_tot += rt;
             }
@@ -2454,10 +2486,11 @@ namespace ds2xdriver
             if (user_type <= Controller.pct_newhelpfulness / 100.0) // If this is true we have a customer that wants to rate a reviews helpfulness
             {
                 IsNewHelpfulness = true;
-                reviewid_in = Random.Shared.Next(1,Controller.max_review);
+                reviewid_in = DriverHost.IsTest ? newreviewid_out : Random.Shared.Next(1,Controller.max_review);
                 reviewhelpfulness_in = Random.Shared.Next(1,11);
 
                 failures = 0;
+                DriverHost.Stage("ds2newreviewhelpfulness");
                 while (!ds2interfaces[Userid].ds2newreviewhelpfulness(reviewid_in, customerid_out, reviewhelpfulness_in, ref reviewhelpfulnessid_out, ref rt))
                 {
                    if (++failures < GlobalConstants.MAX_FAILURES)
@@ -2473,6 +2506,8 @@ namespace ds2xdriver
 	                 }
                 }
 
+                if (DriverHost.IsTest && reviewhelpfulnessid_out <= 0) throw new InvalidOperationException("Helpfulness write returned no ID.");
+                DriverHost.OperationCompleted("helpfulness", rt);
                 rt_newhelpfulness = rt;  // Just count last iteration if had to retry username
                 rt_tot += rt;
 
@@ -2509,6 +2544,7 @@ namespace ds2xdriver
           }
 
         failures = 0;
+        DriverHost.Stage("ds2purchase");
         while ( !ds2interfaces[Userid].ds2purchase ( cart_items , prod_id_in , qty_in , customerid_out , ref neworderid_out ,
           ref IsRollback , ref rt ) )
           {
@@ -2528,6 +2564,8 @@ namespace ds2xdriver
         //      Console.WriteLine("Thread {0}: Purchase completed successfully, neworderid = {1}, rollback= {2}, " +
         //        "RT= {3,10:F3}", Thread.CurrentThread.Name, neworderid_out, IsRollback, rt);
 
+        if (DriverHost.IsTest && (IsRollback || neworderid_out <= 0)) throw new InvalidOperationException("Purchase rolled back or returned no order ID.");
+        DriverHost.OperationCompleted("purchase", rt);
         rt_purchase = rt;
         rt_tot += rt;
 
@@ -2604,12 +2642,14 @@ namespace ds2xdriver
         Controller.arr_rt_tot_lastn[target_server_id,arrIndex] = rt_tot;                        
                                             
         Monitor.Exit ( Controller.UpdateLock );
+        DriverHost.IterationCompleted(rt_tot);
+        if (DriverHost.IsTest && ++testIterations >= 2) break;
 
         Thread.Sleep ( Random.Shared.Next ( 2 * ( int ) Math.Floor ( 1000 * Controller.think_time ) ) ); // Delay think time seconds               
 
         } while ( !Controller.End ); // End of Thread Emulation loop
 
-      ds2interfaces[Userid].ds2close ( );
+      // Connection closes in Emulate finally, including early returns.
 
       Console.WriteLine ( "Thread {0}: exiting" , Thread.CurrentThread.Name ); Console.Out.Flush ( );
       }  // End of Emulate()
