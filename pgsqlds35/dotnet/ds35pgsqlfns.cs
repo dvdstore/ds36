@@ -111,6 +111,7 @@ namespace ds2xdriver
         }
       catch (PostgresException e)
         {
+        DriverHost.ProviderError(e);
         //Console.WriteLine("Thread {0}: error in connecting to database {1}: {2}",  Thread.CurrentThread.Name,
         //  Controller.target, e.Message);
         //Changed by GSK
@@ -267,6 +268,7 @@ namespace ds2xdriver
         }
       catch (PostgresException e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Error in Login: {1}", Thread.CurrentThread.Name, e.Message);
 		return (false);
         }
@@ -355,6 +357,7 @@ namespace ds2xdriver
           }
         catch (PostgresException e) 
           {
+        DriverHost.ProviderError(e);
           if (e.SqlState == "40P01")
             {
             deadlocked = true;
@@ -417,6 +420,7 @@ namespace ds2xdriver
           }       
         catch (PostgresException e) 
           {
+        DriverHost.ProviderError(e);
             if (e.SqlState == "40P01")
             {
               deadlocked = true;
@@ -435,6 +439,7 @@ namespace ds2xdriver
          }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in New_Member.ExecuteScalar(): {1}",
               Thread.CurrentThread.Name, e.Message);
             return (false);
@@ -540,6 +545,7 @@ namespace ds2xdriver
         }
       catch (PostgresException e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Error in Browse: {1}", Thread.CurrentThread.Name, e.Message);
         return(false);
         }
@@ -634,11 +640,13 @@ namespace ds2xdriver
         }
         catch (PostgresException e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: postgreSQL Error in Browse Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in Browse Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
@@ -735,11 +743,13 @@ namespace ds2xdriver
         }
         catch (PostgresException e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: postgreSQL Error in Get Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in Get Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
@@ -792,6 +802,7 @@ namespace ds2xdriver
             }
             catch (PostgresException e)
             {
+        DriverHost.ProviderError(e);
                 if (e.SqlState == "40P01")
                 {
                     deadlocked = true;
@@ -810,6 +821,7 @@ namespace ds2xdriver
             }
             catch (System.Exception e)
             {
+        DriverHost.ProviderError(e);
                 Console.WriteLine("Thread {0}: System Error in New_Prod_Review.ExecuteNonQuery(): {1}",
                   Thread.CurrentThread.Name, e.Message);
                 return (false);
@@ -861,6 +873,7 @@ namespace ds2xdriver
             }
           catch (PostgresException e)
             {
+        DriverHost.ProviderError(e);
             if (e.SqlState == "40P01")
               {
               deadlocked = true;
@@ -879,6 +892,7 @@ namespace ds2xdriver
           }
           catch (System.Exception e)
           {
+        DriverHost.ProviderError(e);
               Console.WriteLine("Thread {0}: System Error in New_Review_Helpfulness.ExecuteScalar(): {1}",
               Thread.CurrentThread.Name, e.Message);
               return (false);
@@ -993,6 +1007,7 @@ namespace ds2xdriver
           }
         catch (PostgresException e) 
           {
+        DriverHost.ProviderError(e);
           if (e.SqlState == "40P01")
             {
             deadlocked = true;

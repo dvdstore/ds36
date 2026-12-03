@@ -213,6 +213,7 @@ namespace ds2xdriver
       }
       catch (MySqlException e)
       {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: error in connecting to database {1}: {2}",  Thread.CurrentThread.Name,
           target_server_name , e.Message );
         return(false);
@@ -263,6 +264,7 @@ namespace ds2xdriver
         rows_returned = i_row;
       } // End try
       catch (MySqlException e) {
+        DriverHost.ProviderError(e);
         customerid_out = 0;
         Console.WriteLine("Thread {0}: Error in Login: {1}", Thread.CurrentThread.Name, e.Message);
         success = false;
@@ -333,6 +335,7 @@ namespace ds2xdriver
           }
         catch (MySqlException e) 
           {
+        DriverHost.ProviderError(e);
           if (e.Number == 1205)
             {
             deadlocked = true;
@@ -390,6 +393,7 @@ namespace ds2xdriver
           }
           catch (MySqlException e)
           {
+        DriverHost.ProviderError(e);
               if (e.Number == 1205)
               {
                   deadlocked = true;
@@ -520,6 +524,7 @@ namespace ds2xdriver
         }
       catch (MySqlException e)
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Error in Browse: {1}", Thread.CurrentThread.Name, e.Message);
         success = false;
         }
@@ -602,11 +607,13 @@ namespace ds2xdriver
           }
         catch (MySqlException e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: MySQL Error in Browse Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             success = false;
         }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in Browse Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             success = false;
         }
@@ -701,11 +708,13 @@ namespace ds2xdriver
         }
         catch (MySqlException e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: MySQL Error in Get Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             success = false;
         }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in Get Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             success = false;
         }
@@ -755,6 +764,7 @@ namespace ds2xdriver
           }
           catch (MySqlException e)
           {
+        DriverHost.ProviderError(e);
               if (e.Number == 1205)
               {
                   deadlocked = true;
@@ -815,6 +825,7 @@ namespace ds2xdriver
           }
           catch (MySqlException e)
           {
+        DriverHost.ProviderError(e);
               if (e.Number == 1205)
               {
                   deadlocked = true;

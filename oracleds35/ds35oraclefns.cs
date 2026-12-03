@@ -186,6 +186,7 @@ namespace ds2xdriver
         }
       catch (OracleException e)
         {
+        DriverHost.ProviderError(e);
         //Console.WriteLine("Thread {0}: Oracle error in connecting to database {1}: {2}",  Thread.CurrentThread.Name,
         //  Controller.target, e.Message);
         //Changed by GSK
@@ -195,6 +196,7 @@ namespace ds2xdriver
         }
       catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
         //Console.WriteLine("Thread {0}: System error in connecting to database {1}: {2}",  Thread.CurrentThread.Name,
         //  Controller.target, e.Message);
         //return(false);
@@ -957,11 +959,13 @@ namespace ds2xdriver
         }
       catch (OracleException e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Oracle Error in Login: {1}", Thread.CurrentThread.Name, e.Message);
         return (false);
         }
       catch (System.Exception e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: System Error in Login: {1}", Thread.CurrentThread.Name, e.Message);
         return (false);
         }
@@ -1044,12 +1048,14 @@ namespace ds2xdriver
         }       
       catch (OracleException e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Oracle Error in New_Customer.ExecuteNonQuery(): {1}", 
           Thread.CurrentThread.Name, e.Message);
         return(false);
         }
       catch (System.Exception e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: System Error in New_Customer.ExecuteNonQuery(): {1}", 
           Thread.CurrentThread.Name, e.Message);
         return(false);
@@ -1100,12 +1106,14 @@ namespace ds2xdriver
         }       
       catch (OracleException e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Oracle Error in New_Member.ExecuteNonQuery(): {1}", 
           Thread.CurrentThread.Name, e.Message);
         return(false);
         }
       catch (System.Exception e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: System Error in New_Member.ExecuteNonQuery(): {1}", 
           Thread.CurrentThread.Name, e.Message);
         return(false);
@@ -1227,11 +1235,13 @@ namespace ds2xdriver
         }
       catch (OracleException e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Oracle Error in Browse: {1}", Thread.CurrentThread.Name, e.Message);
         return(false);
         }
       catch (System.Exception e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: System Error in Browse: {1}", Thread.CurrentThread.Name, e.Message);
         return(false);
         }
@@ -1387,11 +1397,13 @@ namespace ds2xdriver
         }
         catch (OracleException e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: Oracle Error in Browse Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in Browse Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
@@ -1557,11 +1569,13 @@ namespace ds2xdriver
         }
         catch (OracleException e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: Oracle Error in Get Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in Get Product Reviews: {1}", Thread.CurrentThread.Name, e.Message);
             return (false);
         }
@@ -1667,12 +1681,14 @@ namespace ds2xdriver
         }       
       catch (OracleException e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Oracle Error in New_Prod_Review.ExecuteNonQuery(): {1}", 
           Thread.CurrentThread.Name, e.Message);
         return(false);
         }
       catch (System.Exception e) 
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: System Error in New_Prod_Review.ExecuteNonQuery(): {1}", 
           Thread.CurrentThread.Name, e.Message);
         return(false);
@@ -1721,12 +1737,14 @@ namespace ds2xdriver
         }
         catch (OracleException e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: Oracle Error in New_Review_Helpfulness.ExecuteNonQuery(): {1}",
               Thread.CurrentThread.Name, e.Message);
             return (false);
         }
         catch (System.Exception e)
         {
+        DriverHost.ProviderError(e);
             Console.WriteLine("Thread {0}: System Error in New_Review_Helpfulness.ExecuteNonQuery(): {1}",
               Thread.CurrentThread.Name, e.Message);
             return (false);
@@ -1831,12 +1849,14 @@ namespace ds2xdriver
 
       catch(OracleException e)
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: Oracle Error in Purchase.ExecuteNonQuery(): {1}",  
           Thread.CurrentThread.Name, e.Message);
         return(false);
         }
       catch(System.Exception e)
         {
+        DriverHost.ProviderError(e);
         Console.WriteLine("Thread {0}: System Error in Purchase.ExecuteNonQuery(): {1}",  
           Thread.CurrentThread.Name, e.Message);
         return(false);

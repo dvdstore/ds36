@@ -1,15 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ds35oracledriver</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
-
   <ItemGroup>
-    <PackageReference Include="Oracle.ManagedDataAccess" Version="23.9.1" />
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.9.1" />
+    <Compile Include="ds35oraclefns.cs" />
+    <Compile Include="../drivers/ds35xdriver.cs" Link="ds35xdriver.cs" />
+    <Compile Include="../drivers/DriverHost.cs" Link="DriverHost.cs" />
   </ItemGroup>
-
+  <ItemGroup>
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.9.1" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+  </ItemGroup>
 </Project>
